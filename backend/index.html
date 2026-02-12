@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>RFID Top-Up - Team winny01</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Segoe UI', sans-serif;
+            background: #f8f9fa;
+            min-height: 100vh;
+            padding: 20px;
+        }
+        .container {
+            max-width: 600px;
+            margin: 0 auto;
+            background: white;
+            border-radius: 20px;
+            padding: 30px;
+            box-shadow: 0 20px 60px rgba(0,0,0,0.3);
+        }
+        h1 { color: #333; margin-bottom: 10px; }
+        .team-badge {
+            background: #764ba2;
+            color: white;
+            padding: 5px 15px;
+            border-radius: 20px;
+            display: inline-block;
+            margin-bottom: 20px;
+        }
+        .status-badge {
+            padding: 8px 16px;
+            border-radius: 20px;
+            font-size: 14px;
+            display: inline-block;
+            margin-left: 10px;
+        }
+        .connected { background: #4caf50; color: white; }
+        .disconnected { background: #f44336; color: white; }
+        .input-group { margin-bottom: 20px; }
+        label { display: block; margin-bottom: 8px; color: #555; font-weight: 500; }
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e0e0e0;
+            border-radius: 8px;
+            font-size: 16px;
+        }
+        input:focus { border-color: #667eea; outline: none; }
+        button {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border: none;
+            padding: 14px 30px;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 600;
+            cursor: pointer;
+            width: 100%;
+        }
+        button:hover { transform: translateY(-2px); }
+        .card-info {
+            background: #f8f9fa;
+            border-radius: 12px;
+            padding: 20px;
+            margin-top: 30px;
+        }
+        .balance {
+            font-size: 32px;
+            font-weight: 700;
+            color: #333;
+            margin-top: 10px;
+        }
+        .uid {
+            font-family: monospace;
+            background: #e0e0e0;
+            padding: 4px 8px;
+            border-radius: 4px;
+        }
+        .footer {
+            text-align: center;
+            margin-top: 30px;
+            color: #888;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎫 RFID Card Top-Up</h1>
+        <span class="team-badge">Team: winny01</span>
+        <span id="wsStatus" class="status-badge disconnected">🔴 Connecting...</span>
+        
+        <div class="input-group">
+            <label>Card UID</label>
+            <input type="text" id="uid" placeholder="Scan card or enter UID" value="E264B20135">
+        </div>
+        
+        <div class="input-group">
+            <label>Top-Up Amount (RWF)</label>
+            <input type="number" id="amount" placeholder="Enter amount">
+        </div>
+        
+        <button onclick="topup()">💳 Top Up Card</button>
+        
+        <div class="card-info">
+            <h3>📇 Current Card</h3>
+            <div id="currentCard">No card scanned</div>
+            <div class="balance" id="balanceDisplay">0 RWF</div>
+        </div>
+        
+        <div class="footer">
+            MQTT: rfid/winny01/card/* | Backend: Windows Local
+        </div>
+    </div>
+
+    <script>
+        // ✅ FIXED - USING LOCALHOST (YOUR WINDOWS PC)
+        const WS_URL = `ws://localhost:8081`;
+        const HTTP_URL = `http://localhost:3000`;
+        
+        // WebSocket Connection
+        const ws = new WebSocket(WS_URL);
+        const wsStatus = document.getElementById('wsStatus');
+        
+        ws.onopen = () => {
+            wsStatus.className = 'status-badge connected';
+            wsStatus.textContent = '🟢 Connected';
+            console.log('✅ WebSocket connected to localhost:8081');
+        };
+        
+        ws.onclose = () => {
+            wsStatus.className = 'status-badge disconnected';
+            wsStatus.textContent = '🔴 Disconnected';
+            console.log('❌ WebSocket disconnected');
+        };
+        
+        ws.onerror = (error) => {
+            console.error('WebSocket error:', error);
+            wsStatus.textContent = '🔴 Connection Failed';
+        };
+        
+        ws.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+                console.log('📡 Update:', data);
+                
+                const balance = data.new_balance || data.balance;
+                if (balance !== undefined) {
+                    // Format with commas
+                    const formattedBalance = balance.toLocaleString();
+                    document.getElementById('balanceDisplay').innerHTML = 
+                        `${formattedBalance} RWF`;
+                    document.getElementById('currentCard').innerHTML = 
+                        `<span class="uid">${data.uid || 'Unknown'}</span>`;
+                }
+            } catch (e) {
+                console.error('Error parsing message:', e);
+            }
+        };
+        
+        function topup() {
+            const uid = document.getElementById('uid').value.trim();
+            const amount = document.getElementById('amount').value;
+            
+            if (!uid || !amount) {
+                alert('Please enter both UID and amount');
+                return;
+            }
+            
+            fetch(`${HTTP_URL}/topup`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    uid: uid,
+                    amount: parseInt(amount)
+                })
+            })
+            .then(res => res.json())
+            .then(data => {
+                console.log('✅ Top-up sent:', data);
+                document.getElementById('amount').value = '';
+            })
+            .catch(err => {
+                console.error('❌ Error:', err);
+                alert('Failed to send top-up command. Is backend running on port 3000?');
+            });
+        }
+    </script>
+</body>
+</html>
